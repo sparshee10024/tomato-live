@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: tomato-live
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: ENV
+        value: production
+      - key: PYTHON_VERSION
+        value: 3.12.1
+      - key: JWT_SECRET
+        generateValue: true
+      - key: PAYMENT_WEBHOOK_SECRET
+        value: whsec_aiopen_r2_test
+      - key: ENABLE_EVAL_HOOKS
+        value: "true"
+      - key: DATABASE_PATH
+        value: /tmp/tomato_live.db
+      - key: RIDER_OFFLINE_SECONDS
+        value: "60"
+      - key: OFFER_TTL_SECONDS
+        value: "30"
+      - key: DISPATCH_WORKERS
+        value: "4"
+      - key: ENABLE_BATCHING
+        value: "true"
+      - key: RATE_LIMIT_ENABLED
+        value: "true"
+      - key: RATE_LIMIT_REQUESTS_PER_MINUTE
+        value: "1200"
+      - key: RATE_LIMIT_LOCATION_PER_MINUTE
+        value: "2400"

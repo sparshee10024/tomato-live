@@ -8,9 +8,11 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.config import Settings, get_settings
+from app.dashboard import DASHBOARD_HTML
 from app.db import Database
 from app.dispatch import DispatchEngine
 from app.errors import AppError, error_response
@@ -116,14 +118,9 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
         logger.exception("Unhandled error on %s %s", request.method, request.url.path)
         return error_response(request, 500, "INTERNAL_ERROR", "An unexpected internal error occurred.")
 
-    @app.get("/", tags=["Health"])
+    @app.get("/", tags=["Health"], response_class=HTMLResponse, include_in_schema=False)
     async def root():
-        return {
-            "service": "Tomato Live",
-            "status": "ok",
-            "docs": "/docs",
-            "health": "/health",
-        }
+        return HTMLResponse(content=DASHBOARD_HTML)
 
     @app.get("/health", tags=["Health"])
     async def health(request: Request):

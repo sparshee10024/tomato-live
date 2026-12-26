@@ -111,7 +111,29 @@ If an order does not exist, it returns a grounded refusal instead of inventing a
 
 ---
 
-## 8. What I'd Do Next (Production Evolution)
+## 8. Data Model & Trade-Offs
+
+### Core Data Model
+- `users` (`id`, `email`, `password_hash`, `role`) — unified identity table for `customer`, `restaurant`, `rider`, `admin`.
+- `restaurants` (`id`, `owner_user_id`, `lat`, `lng`) & `riders` (`id`, `user_id`, `capacity`, `active_orders_count`, `is_online`, `lat`, `lng`, `last_seen_at`).
+- `orders` (`id`, `customer_id`, `restaurant_id`, `rider_id`, `status`, `dispatch_state`, `payment_status`, `total`, `pickup_lat/lng`, `dropoff_lat/lng`, `surge_multiplier`, `is_batched`, lifecycle timestamps).
+- `order_assignments` (`order_id PRIMARY KEY`, `rider_id`, `offer_id`, `assigned_at`) — DB-level single-assignment invariant.
+- `offers` (`id`, `order_id`, `rider_id`, `status`, `distance_km`, `score`, `is_batched`, `expires_at`) — 30s time-boxed dispatch offers.
+- `dispatch_jobs` (`id`, `order_id`, `status`, `attempt`, `available_at`) — persistent async queue backing the worker pool.
+- `idempotency_keys` (`scope_key PRIMARY KEY`, `request_hash`, `order_id`, `response_json`) & `webhook_events` (`event_id PRIMARY KEY`, `payload_hash`).
+- `order_events` (`order_id`, `event_type`, `from_status`, `to_status`, `metadata_json`, `created_at`) — append-only audit timeline.
+
+### Key Trade-Offs
+| Decision | Choice Made | Trade-Off / Alternative |
+| --- | --- | --- |
+| Persistence & Locking | SQLite WAL + `BEGIN IMMEDIATE` | Zero-ops single-node deploy with strict serializability; swap for Postgres `SELECT ... FOR UPDATE` for multi-node writes. |
+| Location Store | In-memory 0.01° spatial grid + batched DB flush | O(1) writes & fast radius queries without external Redis; swap for Redis `GEOADD`/`GEOSEARCH` when horizontally scaling. |
+| Realtime Transport | SSE primary + WebSocket mirror via asyncio Pub/Sub | Works cleanly over HTTP/2 and proxies (`EventSource` + `?token=`); swap in-process broker for Redis Pub/Sub across pods. |
+| AI Support | Deterministic tool-calling + optional OpenAI phrasing | Zero external API failure risk and 100% grounded status reporting even without an LLM key configured. |
+
+---
+
+## 9. What I'd Do Next (Production Evolution)
 
 1. Swap SQLite WAL + in-memory spatial grid/pub-sub for **PostgreSQL/PostGIS + Redis (GEO + Streams + Pub/Sub)** for multi-region high availability and horizontal autoscaling.
 2. Add **OpenTelemetry** tracing across API → queue → dispatch worker → SSE fanout, plus Prometheus histograms for dispatch latency and offer expiry rates.

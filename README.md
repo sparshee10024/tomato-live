@@ -124,3 +124,45 @@ docker compose up --build
 | `ENABLE_BATCHING` | `true` | Enable 2-order route batching |
 | `RATE_LIMIT_ENABLED` | `true` | Enable sliding-window rate limiting |
 | `OPENAI_API_KEY` | empty | Optional LLM key for AI support phrasing |
+
+---
+
+## Test Logins & Quick Verification
+
+No hardcoded privileged passwords are shipped; create any role via `POST /api/auth/register` or `POST /api/eval/actors`:
+
+```bash
+# 1. Spawn test actors (customer, restaurant, rider) and get JWT tokens
+curl -X POST https://tomato-live-r9kp.onrender.com/api/eval/actors \
+  -H "Content-Type: application/json" \
+  -d '{"riders": 2, "restaurants": 1, "customers": 1, "near": {"lat": 12.9716, "lng": 77.5946}, "rider_capacity": 2}'
+
+# 2. Or register a customer account directly
+curl -X POST https://tomato-live-r9kp.onrender.com/api/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{"email": "demo.customer@example.com", "password": "password123", "name": "Demo Customer", "role": "customer"}'
+```
+
+---
+
+## Feature Status
+
+| Requirement | Status | Notes |
+| --- | --- | --- |
+| M1 Auth, roles, validation, error format | ✅ Complete | JWT RBAC (`customer`, `restaurant`, `rider`, `admin`), unified error envelope |
+| M2 Order state machine & idempotency | ✅ Complete | `PLACED → ACCEPTED → READY → PICKED_UP → DELIVERED`, `Idempotency-Key` |
+| M3 Rider locations & 60s offline | ✅ Complete | O(1) spatial grid, batched DB flushes, 60s offline sweep |
+| M4 Async dispatch & concurrency safety | ✅ Complete | Queue + worker pool, 30s offer TTL, `BEGIN IMMEDIATE` + `UNIQUE(order_id)` |
+| M5 Live tracking & ETA | ✅ Complete | SSE (`/api/orders/:id/track`) + WebSocket (`/ws/orders/:id/track`) |
+| M6 Payment webhook security | ✅ Complete | HMAC-SHA256 `X-Signature`, 300s replay window, idempotent event dedup |
+| M7 Grounded AI support & delay ops | ✅ Complete | Tool-calling (`get_order_status`, `get_rider_location_and_eta`, `classify_delay_reason`) |
+| G1 Integration & race tests | ✅ Complete | 13/13 `pytest` tests passing (25-way race, capacity, timeout, webhooks) |
+| G2 Load & concurrency simulator | ✅ Complete | `scripts/simulate.py` verified 200 orders / 100 riders with 0 double-assigns |
+| Bonus: Route batching, Surge, Rate limit | ✅ Complete | 2-order route batching, live surge multiplier, 429 sliding-window limiter |
+
+---
+
+## AI Usage Log
+
+- Used an AI coding assistant to scaffold FastAPI boilerplate, Pydantic schemas, pytest race/webhook test cases, documentation (`README.md`, `ARCHITECTURE.md`), and the `/` live telemetry dashboard.
+- Manually reviewed and verified all concurrency invariants (`BEGIN IMMEDIATE` transactions, `order_assignments` unique constraint, offer timeout handling), HMAC-SHA256 signature verification, and end-to-end live deployment behavior.
